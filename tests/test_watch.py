@@ -94,5 +94,23 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(watch.pgrep(marker), [])
 
 
+
+class ReapTest(unittest.TestCase):
+    def test_finished_run_still_reaps_its_workers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+            run = store.create("w", items=["a"], workers=[{"name": "w1", "pid": proc.pid}])
+            watch.poll(store, run["id"])          # records pid start time
+            store.set_item(run["id"], "a", "done")  # run auto-finishes, worker still alive
+            self.assertEqual(store.load(run["id"])["status"], "done")
+            self.assertTrue(watch.has_live_workers(store.load(run["id"])))
+            proc.kill(); proc.wait()
+            self.assertTrue(watch.poll(store, run["id"]))
+            r = store.load(run["id"])
+            self.assertEqual(r["workers"][0]["status"], "exited")
+            self.assertFalse(watch.has_live_workers(r))
+
+
 if __name__ == "__main__":
     unittest.main()

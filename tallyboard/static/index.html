@@ -116,9 +116,14 @@
   .ev .t { color: var(--faint); font-family: var(--mono); font-size: 11.5px; }
   .ev .ty { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
   .ev.error .m, .ev.failed .m { color: #ff8d86; } .ev.warn .m { color: var(--warn); }
-  .hist-spec { display: flex; gap: 6px; align-items: flex-end; height: 34px; }
-  .hist-spec div { width: 18px; background: var(--line); border-radius: 3px 3px 0 0; position: relative; }
-  .hist-spec div.cur { background: var(--accent); } .hist-spec div.failed { background: var(--fail); }
+  .hist-spec { display: grid; grid-template-columns: auto minmax(120px, 360px) auto 1fr; gap: 4px 10px; align-items: center; font-size: 12.5px; }
+  .hist-spec .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .hist-spec .track { height: 8px; background: var(--queue); border-radius: 4px; overflow: hidden; }
+  .hist-spec .track span { display: block; height: 100%; background: #4a5263; border-radius: 4px; }
+  .hist-spec .cur .track span, .hist-spec .track.cur span { background: var(--accent); }
+  .hist-spec .track.failed span { background: var(--fail); }
+  .hist-spec .d { font-variant-numeric: tabular-nums; } .hist-spec .d.cur { color: var(--text); font-weight: 650; }
+  .hist-spec .x { color: var(--faint); font-size: 11.5px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
   table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   td, th { padding: 8px 12px; text-align: left; font-size: 13px; border-bottom: 1px solid #1f232c; }
@@ -169,11 +174,19 @@ function ago(ts) { return ts ? dur(Date.now() / 1000 - ts) + " ago" : ""; }
 function short(p) { return p ? String(p).replace(/^\/home\/[^/]+/, "~") : ""; }
 function base(p) { return p ? String(p).split("/").filter(Boolean).pop() : ""; }
 
-const HOST_COLORS = ["#d97706", "#a371f7", "#2fb5c5", "#e86fa8", "#8bc34a", "#f2cc60", "#6c9cff"];
+const HOST_COLORS = ["#2fb5c5", "#a371f7", "#e86fa8", "#8bc34a", "#f2cc60", "#6c9cff", "#d97706"];
+// First-come colour assignment (remembered per browser), so two machines never
+// share a colour the way a name hash can.
+const hostColorMap = (() => { try { return JSON.parse(localStorage.getItem("tallyboard-host-colors")) || {}; } catch { return {}; } })();
 function hostColor(h) {
   if (!h) return "var(--line)";
-  let x = 0; for (const ch of h.toLowerCase()) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
-  return HOST_COLORS[x % HOST_COLORS.length];
+  const k = String(h).toLowerCase();
+  if (!hostColorMap[k]) {
+    const used = new Set(Object.values(hostColorMap));
+    hostColorMap[k] = HOST_COLORS.find((c) => !used.has(c)) || HOST_COLORS[Object.keys(hostColorMap).length % HOST_COLORS.length];
+    try { localStorage.setItem("tallyboard-host-colors", JSON.stringify(hostColorMap)); } catch {}
+  }
+  return hostColorMap[k];
 }
 const sameHost = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 function hostChip(h) { return `<span class="hostchip" style="--hc:${hostColor(h)}"><i></i>${esc(h)}</span>`; }
@@ -211,6 +224,8 @@ function tileLabel(it) {
   if (m) return m[1];
   const p = /plate(\d+)/i.exec(l);
   if (p) return "P" + p[1];
+  const t = /[_\- ](\d{1,3})$/.exec(l);  // "closeup-3" -> "3"
+  if (t) return t[1];
   return l.length <= 4 ? l : l.slice(0, 3);
 }
 
@@ -279,9 +294,15 @@ function renderRun(run, focus) {
   let spec = "";
   if (run.spec_history && run.spec_history.length > 1) {
     const max = Math.max(...run.spec_history.map((h) => h.duration || 1));
-    spec = `<div class="section"><div class="label">Spec “${esc(run.spec.name)}” · ${run.spec_history.length} runs (bar = duration)</div><div class="hist-spec">` +
-      run.spec_history.map((h) => `<div class="${h.id === run.id ? "cur" : ""} ${esc(h.status)}" style="height:${Math.max(8, 34 * (h.duration || 0) / max)}px"
-        title="#${h.attempt} ${esc(h.status)} · ${dur(h.duration)} · ${h.done}/${h.total} · ${esc(when(h.started_at))}"></div>`).join("") + `</div></div>`;
+    const rows = run.spec_history.slice(-6);
+    spec = `<div class="section"><div class="label">Spec “${esc(run.spec.name)}”: ${run.spec_history.length} runs, durations compared</div><div class="hist-spec">` +
+      rows.map((h) => {
+        const cur = h.id === run.id, live = cur && h.status === "running";
+        return `<span class="n">#${esc(h.attempt)}</span>
+          <span class="track ${cur ? "cur" : ""} ${esc(h.status)}" title="${esc(h.status)} · ${h.done}/${h.total} · ${esc(when(h.started_at))}"><span style="width:${Math.max(2, 100 * (h.duration || 0) / max).toFixed(1)}%"></span></span>
+          <span class="d ${cur ? "cur" : ""}">${dur(h.duration)}${live ? "…" : ""}</span>
+          <span class="x">${cur ? (live ? "this run (so far)" : "this run") : esc(h.status === "done" ? "" : h.status)}</span>`;
+      }).join("") + `</div></div>`;
   }
 
   const thread = run.thread ? `<span>thread <b class="mono">${esc(run.thread)}</b></span>` : "";

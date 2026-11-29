@@ -28,7 +28,8 @@ def default_root():
 
 
 def hostname():
-    return socket.gethostname()
+    """This machine's name; TALLYBOARD_HOSTNAME overrides it (demos, containers)."""
+    return os.environ.get("TALLYBOARD_HOSTNAME") or socket.gethostname()
 
 
 def slugify(text, maxlen=32):

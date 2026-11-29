@@ -220,11 +220,40 @@ def infer_running(run, now):
     return changed
 
 
+def _reap_workers(run, now, events, host=None):
+    """Mark local workers that have exited; nothing else. For finished runs."""
+    host = host or hostname()
+    changed = False
+    for w in run.get("workers", []):
+        if w.get("status") != "running" or not w.get("pid"):
+            continue
+        if w.get("host") and w["host"] != host:
+            continue
+        if not proc_alive(w["pid"], w.get("pid_start")):
+            w["status"], w["ended_at"] = "exited", now
+            changed = True
+            events.append({"ts": now, "type": "worker", "worker": w["name"], "status": "exited",
+                           "source": "watch", "msg": f"pid {w['pid']} exited"})
+    return changed
+
+
+def has_live_workers(run, host=None):
+    host = host or hostname()
+    return any(w.get("status") == "running" and w.get("pid") and (w.get("host") or host) == host
+               for w in run.get("workers", []))
+
+
 def poll(store, run_id, host=None):
     """One watch pass over a run. Returns True if it changed."""
     result = {"changed": False}
     with store.mutate(run_id) as run:
         if run.get("status") != "running":
+            # A finished run can still have live workers (the last file landed
+            # before the process exited): keep checking those until they end.
+            events = []
+            if _reap_workers(run, time.time(), events, host):
+                run["_events"] = events
+                return True
             run["_skip"] = True
             return False
         now = time.time()

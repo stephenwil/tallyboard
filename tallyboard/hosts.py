@@ -3,6 +3,7 @@ and know which tailnet machines are online. Falls back gracefully when the
 `tailscale` CLI isn't available (then only reverse DNS is used)."""
 import ipaddress
 import json
+import os
 import socket
 import subprocess
 import threading
@@ -25,6 +26,8 @@ def _refresh(force=False):
             return _cache
         by_ip, by_name, online, self_ips, self_dns = {}, {}, {}, set(), None
         try:
+            if os.environ.get("TALLYBOARD_NO_TAILSCALE"):
+                raise OSError("tailscale lookups disabled")
             out = subprocess.run(["tailscale", "status", "--json"], capture_output=True,
                                  text=True, timeout=5).stdout
             data = json.loads(out or "{}")
@@ -113,8 +116,24 @@ def host_for_ip(ip):
         return None
 
 
+SEEN_TTL = 120.0
+_seen = {}
+
+
+def mark_seen(name):
+    """Record that a machine just reported in (any POST from or about it)."""
+    if name:
+        _seen[canonical(name)] = time.time()
+
+
 def online_map():
-    """{host: True/False} for tailnet machines; this host is always True."""
+    """{host: True/False} for tailnet machines; this host is always True.
+    A machine that reported within SEEN_TTL counts as online even if it is not
+    on the tailnet (plain LAN/VPN setups) or Tailscale's view lags."""
     m = dict(_refresh()["online"])
     m.setdefault(hostname(), True)
+    now = time.time()
+    for name, t in list(_seen.items()):
+        if now - t <= SEEN_TTL:
+            m[name] = True
     return m

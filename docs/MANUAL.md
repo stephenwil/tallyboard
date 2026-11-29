@@ -361,6 +361,7 @@ Tallyboard is built to watch jobs spread across multiple machines — for exampl
   - Its online/offline indicator dot appears in the **Machines** strip whenever it has active runs, workers, or open handoffs.
   - Different spellings (such as MagicDNS name vs OS hostname, or `.ts.net` FQDN) are automatically normalized into one machine card.
 - Idle devices on your tailnet (phones, TVs, etc.) stay off the **Machines** strip until they participate in an active run.
+- A machine that has reported in during the last 2 minutes counts as online even if Tailscale doesn't know it, so plain LAN or VPN setups get live dots too.
 - If Tailscale is not installed, Tallyboard still works over LAN/HTTP and falls back to reverse DNS (or explicit `"host"` fields in POST payloads).
 
 ### Step-by-Step Cross-Machine Handoff
@@ -521,6 +522,8 @@ By default, Tallyboard relies on your Tailscale tailnet (or LAN) for access cont
 | `TALLYBOARD_SERVER` | *(unset — uses local store)* | Default remote board URL for CLI commands |
 | `TALLYBOARD_TOKEN` | *(unset — open POSTs)* | Optional auth token for `POST` requests |
 | `TALLYBOARD_THREAD` | `$T3CODE_THREAD_ID` / `$CLAUDE_CODE_SESSION_ID` | Default thread ID attached to new runs |
+| `TALLYBOARD_HOSTNAME` | the OS hostname | Name this machine uses for itself (containers, demos, screenshots) |
+| `TALLYBOARD_NO_TAILSCALE` | *(unset)* | Set to `1` to skip `tailscale status` lookups entirely |
 
 ### Troubleshooting
 

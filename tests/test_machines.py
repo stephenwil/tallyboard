@@ -93,5 +93,21 @@ class MachinesTest(unittest.TestCase):
             httpd.shutdown(); httpd.server_close()
 
 
+
+class SeenTest(unittest.TestCase):
+    def test_recent_reporter_counts_as_online(self):
+        with mock.patch.dict(hosts._cache, FAKE), mock.patch.dict(hosts._seen, clear=True):
+            self.assertNotIn("render-box", hosts.online_map())
+            hosts.mark_seen("render-box")
+            self.assertTrue(hosts.online_map()["render-box"])
+            hosts._seen["render-box"] -= hosts.SEEN_TTL + 1
+            self.assertNotIn("render-box", hosts.online_map())
+
+    def test_hostname_override(self):
+        from tallyboard.store import hostname
+        with mock.patch.dict("os.environ", {"TALLYBOARD_HOSTNAME": "workstation"}):
+            self.assertEqual(hostname(), "workstation")
+
+
 if __name__ == "__main__":
     unittest.main()

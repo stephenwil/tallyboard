@@ -133,6 +133,7 @@ def make_handler(store, token=None):
                 if not isinstance(payload, dict):
                     return self._json({"error": "body must be a JSON object"}, 400)
                 client = hosts.host_for_ip(self.client_address[0])  # None = this machine
+                hosts.mark_seen(payload.get("host") or client)
                 payload.setdefault("source", "http:" + (client or self.client_address[0]))
                 if parts == ["api", "runs"]:
                     payload.pop("source", None)
@@ -158,7 +159,7 @@ def make_handler(store, token=None):
 def watcher_loop(store, interval, stop):
     while not stop.is_set():
         for run in store.list_runs():
-            if run.get("status") == "running":
+            if run.get("status") == "running" or watch.has_live_workers(run):
                 try:
                     watch.poll(store, run["id"])
                 except Exception:  # never let one bad run kill the watcher
