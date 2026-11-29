@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot.png" alt="Tallyboard live dashboard preview" width="100%">
+  <a href="assets/demo.mp4"><img src="assets/demo.gif" alt="Tallyboard demo: tiles turn done as renders land on disk, a handoff to gpu-node reports over HTTP, and attempt #3 is compared with earlier runs" width="100%"></a>
+  <br><sub>33-second demo (<a href="assets/demo.mp4">MP4</a>), recorded from <code>./examples/demo.sh</code></sub>
 </p>
 
 ---
@@ -24,6 +25,18 @@
 - **Automatic multi-machine & Tailscale tracking:** A **Machines** strip shows what is running on every host, with live online/offline status from `tailscale status --json`. Any new machine added to your tailnet is discovered automatically — remote HTTP reports are credited to the sending machine by IP with zero configuration.
 - **Works from Windows, Linux, and macOS:** Remote workers can report via `tally --server URL`, `curl`, or a one-line PowerShell `Invoke-RestMethod` — including raw PNG uploads that render as thumbnails on the board.
 - **Agent-ready:** Includes a Claude Code skill template (`skill/SKILL.md`) and reads `$T3CODE_THREAD_ID` / `$CLAUDE_CODE_SESSION_ID` automatically.
+
+## Try It in 10 Seconds
+
+```bash
+git clone https://github.com/stephenwil/tallyboard.git && cd tallyboard
+./examples/demo.sh            # prints a localhost URL; add --host 0.0.0.0 to view from another machine
+```
+
+The demo starts a throwaway board in a temp directory and simulates a two-machine render job. Nothing is installed, and the temp directory is deleted when you press Ctrl-C.
+- A local worker writes 12 PNGs. File watching turns each tile done as its file appears; the demo never reports them.
+- `gpu-node` takes a handoff, reports over HTTP, and uploads its renders.
+- Two earlier runs of the same spec give the duration comparison something to show.
 
 ## Quick Start
 
