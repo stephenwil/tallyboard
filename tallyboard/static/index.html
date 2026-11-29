@@ -35,6 +35,10 @@
   .card.focus { border-color: var(--accent); }
   .title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .title-row h3 { margin: 0; font-size: 17px; font-weight: 650; }
+  .collapse-toggle { flex: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px;
+    background: var(--panel2); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .collapse-toggle:hover { color: var(--text); border-color: var(--faint); }
+  .collapse-toggle:focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
   .pill { font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 99px; text-transform: uppercase;
           letter-spacing: .5px; background: var(--queue); color: var(--text); }
   .pill.running, .pill.sent { background: rgba(76,141,255,.18); color: #8ab4ff; }
@@ -156,6 +160,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":
 const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;
 const apiBase = (location.pathname.endsWith("/") ? location.pathname : location.pathname + "/");
 let expanded = new Set(location.hash ? [location.hash.slice(1)] : []);
+let minimized = new Set();
+let previousActive = new Set();
 let details = {};
 let lastOk = 0;
 
@@ -233,8 +239,9 @@ function imgUrl(run, it, name) {
   return `${apiBase}api/runs/${encodeURIComponent(run.id)}/file?item=${encodeURIComponent(it.id)}&name=${encodeURIComponent(name)}&v=${Math.round(it.finished_at || it.updated_at || 0)}`;
 }
 
-function renderRun(run, focus) {
+function renderRun(run, focus, canMinimize = false) {
   const s = run.summary, c = s.counts;
+  const isMinimized = canMinimize && minimized.has(run.id);
   const started = run.started_at, backdated = run.created_at - run.started_at > 5;
   const groups = new Map();
   for (const it of run.items) {
@@ -306,15 +313,17 @@ function renderRun(run, focus) {
   }
 
   const thread = run.thread ? `<span>thread <b class="mono">${esc(run.thread)}</b></span>` : "";
-  return `<div class="card ${focus ? "focus" : ""}" id="run-${esc(run.id)}">
+  return `<div class="card ${focus ? "focus" : ""} ${isMinimized ? "minimized" : ""}" id="run-${esc(run.id)}" data-run-id="${esc(run.id)}">
     <div class="title-row"><h3>${esc(run.title)}</h3><span class="pill ${esc(s.status)}">${esc(s.status)}</span>
       ${run.attempt > 1 ? `<span class="pill">run #${esc(run.attempt)}</span>` : ""}
-      <a class="mono" style="margin-left:auto;color:var(--faint)" href="#${esc(run.id)}">${esc(run.id)}</a></div>
+      <a class="mono" style="margin-left:auto;color:var(--faint)" href="#${esc(run.id)}">${esc(run.id)}</a>
+      ${canMinimize ? `<button class="collapse-toggle" type="button" aria-expanded="${!isMinimized}" aria-label="${isMinimized ? "Expand" : "Minimize"} details for ${esc(run.title)}">${isMinimized ? "Expand" : "Minimize"}</button>` : ""}</div>
     <div class="sub"><span>repo <b>${esc(short(run.repo))}</b></span>${thread}<span>host ${hostChip(run.host)}</span>${otherHosts.length ? `<span>also ${otherHosts.map(hostChip).join(" ")}</span>` : ""}
       <span>started <b>${esc(when(started))}</b>${backdated ? " (backdated)" : ""}</span>
       <span>${s.status === "running" ? "elapsed" : "took"} <b>${dur(s.duration)}</b></span></div>
     ${run.items.length ? bar(c, s.total) + `<div class="bar-text"><span><b>${c.done}</b> / ${s.total} done${c.running ? ` · ${c.running} running` : ""}${c.failed ? ` · <span style="color:var(--fail)">${c.failed} failed</span>` : ""}${c.queued ? ` · ${c.queued} queued` : ""}</span>
       <span>${s.total ? Math.round(100 * c.done / s.total) : 0}%</span></div>` : ""}
+    <div class="card-body" ${isMinimized ? "hidden" : ""}>
     ${spec}
     ${workers ? `<div class="section"><div class="label">Workers</div><div class="chips">${workers}</div></div>` : ""}
     ${handoffs ? `<div class="section"><div class="label">Handoffs</div><div class="chips">${handoffs}</div></div>` : ""}
@@ -325,6 +334,7 @@ function renderRun(run, focus) {
       ${anyStale ? `<span><i style="box-shadow:inset 0 0 0 1.5px var(--warn)"></i>old output from before this run</span>` : ""}</div></div>` : ""}
     ${thumbs ? `<div class="section"><div class="label">Images</div><div class="thumbs">${thumbs}</div></div>` : ""}
     ${events ? `<div class="section"><div class="label">Recent events</div><div class="events">${events}</div></div>` : ""}
+    </div>
   </div>`;
 }
 
@@ -339,13 +349,22 @@ async function tick() {
     const data = await getJSON(apiBase + "api/runs");
     const runs = data.runs;
     const active = runs.filter((r) => r.status === "running");
+    const activeIds = new Set(active.map((r) => r.id));
+    for (const id of previousActive) {
+      if (!activeIds.has(id)) {
+        expanded.delete(id);
+        minimized.delete(id);
+      }
+    }
+    previousActive = activeIds;
+    if (active.length <= 1) minimized.clear();
     const want = [...active.map((r) => r.id), ...runs.filter((r) => r.status !== "running" && expanded.has(r.id)).map((r) => r.id)];
     const got = await Promise.all(want.map((id) => getJSON(apiBase + "api/runs/" + encodeURIComponent(id)).catch(() => null)));
     details = {};
     got.forEach((d) => { if (d) details[d.id] = d; });
     const focus = location.hash.slice(1);
 
-    $("#active").innerHTML = active.length ? active.map((r) => details[r.id] ? renderRun(details[r.id], r.id === focus) : "").join("")
+    $("#active").innerHTML = active.length ? active.map((r) => details[r.id] ? renderRun(details[r.id], r.id === focus, active.length > 1) : "").join("")
       : `<div class="empty">No active runs. Start one with <span class="mono">tally start --title "…"</span> or <span class="mono">tally start --spec .tallyboard/job.json</span>.</div>`;
 
     const hist = runs.filter((r) => r.status !== "running");
@@ -371,6 +390,13 @@ async function tick() {
 }
 
 document.addEventListener("click", (e) => {
+  const toggle = e.target.closest(".collapse-toggle");
+  if (toggle) {
+    const id = toggle.closest(".card")?.dataset.runId;
+    if (id) minimized.has(id) ? minimized.delete(id) : minimized.add(id);
+    tick();
+    return;
+  }
   const tr = e.target.closest("tr.row");
   if (!tr) return;
   const id = tr.dataset.id;
