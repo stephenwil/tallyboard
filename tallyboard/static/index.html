@@ -159,7 +159,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;
 const apiBase = (location.pathname.endsWith("/") ? location.pathname : location.pathname + "/");
-let expanded = new Set(location.hash ? [location.hash.slice(1)] : []);
+let expanded = new Set();
 let minimized = new Set();
 let previousActive = new Set();
 let details = {};
@@ -239,9 +239,9 @@ function imgUrl(run, it, name) {
   return `${apiBase}api/runs/${encodeURIComponent(run.id)}/file?item=${encodeURIComponent(it.id)}&name=${encodeURIComponent(name)}&v=${Math.round(it.finished_at || it.updated_at || 0)}`;
 }
 
-function renderRun(run, focus, canMinimize = false) {
+function renderRun(run, focus, collapseMode = "") {
   const s = run.summary, c = s.counts;
-  const isMinimized = canMinimize && minimized.has(run.id);
+  const isMinimized = collapseMode === "active" && minimized.has(run.id);
   const started = run.started_at, backdated = run.created_at - run.started_at > 5;
   const groups = new Map();
   for (const it of run.items) {
@@ -317,7 +317,7 @@ function renderRun(run, focus, canMinimize = false) {
     <div class="title-row"><h3>${esc(run.title)}</h3><span class="pill ${esc(s.status)}">${esc(s.status)}</span>
       ${run.attempt > 1 ? `<span class="pill">run #${esc(run.attempt)}</span>` : ""}
       <a class="mono" style="margin-left:auto;color:var(--faint)" href="#${esc(run.id)}">${esc(run.id)}</a>
-      ${canMinimize ? `<button class="collapse-toggle" type="button" aria-expanded="${!isMinimized}" aria-label="${isMinimized ? "Expand" : "Minimize"} details for ${esc(run.title)}">${isMinimized ? "Expand" : "Minimize"}</button>` : ""}</div>
+      ${collapseMode ? `<button class="collapse-toggle" type="button" data-collapse-mode="${collapseMode}" aria-expanded="${!isMinimized}" aria-label="${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"} details for ${esc(run.title)}">${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"}</button>` : ""}</div>
     <div class="sub"><span>repo <b>${esc(short(run.repo))}</b></span>${thread}<span>host ${hostChip(run.host)}</span>${otherHosts.length ? `<span>also ${otherHosts.map(hostChip).join(" ")}</span>` : ""}
       <span>started <b>${esc(when(started))}</b>${backdated ? " (backdated)" : ""}</span>
       <span>${s.status === "running" ? "elapsed" : "took"} <b>${dur(s.duration)}</b></span></div>
@@ -364,7 +364,7 @@ async function tick() {
     got.forEach((d) => { if (d) details[d.id] = d; });
     const focus = location.hash.slice(1);
 
-    $("#active").innerHTML = active.length ? active.map((r) => details[r.id] ? renderRun(details[r.id], r.id === focus, active.length > 1) : "").join("")
+    $("#active").innerHTML = active.length ? active.map((r) => details[r.id] ? renderRun(details[r.id], r.id === focus, active.length > 1 ? "active" : "") : "").join("")
       : `<div class="empty">No active runs. Start one with <span class="mono">tally start --title "…"</span> or <span class="mono">tally start --spec .tallyboard/job.json</span>.</div>`;
 
     const hist = runs.filter((r) => r.status !== "running");
@@ -376,7 +376,7 @@ async function tick() {
           <td class="num">${esc(base(r.repo))}</td>
           <td class="num"><span class="mini"><span style="width:${pct}%"></span></span> ${r.counts.done}/${r.total}</td>
           <td class="num">${dur(r.duration)}</td><td class="num">${esc(when(r.finished_at))}</td></tr>`;
-        return row + (expanded.has(r.id) && details[r.id] ? `<tr class="detail-row"><td colspan="6">${renderRun(details[r.id], r.id === focus)}</td></tr>` : "");
+        return row + (expanded.has(r.id) && details[r.id] ? `<tr class="detail-row"><td colspan="6">${renderRun(details[r.id], r.id === focus, "history")}</td></tr>` : "");
       }).join("") + `</table>` : `<div class="empty">No finished runs yet.</div>`;
 
     $("#machines").innerHTML = renderMachines(data.machines || []);
@@ -393,7 +393,8 @@ document.addEventListener("click", (e) => {
   const toggle = e.target.closest(".collapse-toggle");
   if (toggle) {
     const id = toggle.closest(".card")?.dataset.runId;
-    if (id) minimized.has(id) ? minimized.delete(id) : minimized.add(id);
+    if (id && toggle.dataset.collapseMode === "history") expanded.delete(id);
+    else if (id) minimized.has(id) ? minimized.delete(id) : minimized.add(id);
     tick();
     return;
   }
