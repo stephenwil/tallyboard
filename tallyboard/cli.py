@@ -217,6 +217,21 @@ def cmd_finish(args, be):
     be.op(be.resolve(args.run), "finish", {"status": args.status, "note": args.note})
 
 
+def cmd_eta(args, be):
+    v = args.when.strip().lower()
+    if v in ("", "clear", "none", "-"):
+        payload = {}
+    elif v.endswith(("m", "min")):
+        payload = {"in": float(v.rstrip("min")) * 60}
+    elif v.endswith("h"):
+        payload = {"in": float(v[:-1]) * 3600}
+    elif v.endswith("s"):
+        payload = {"in": float(v[:-1])}
+    else:
+        payload = {"eta": float(v)}
+    be.op(be.resolve(args.run), "eta", payload)
+
+
 def cmd_watch(args, be):
     if be.remote:
         raise StoreError("watch runs where the files are; the server already watches its runs")
@@ -395,6 +410,11 @@ def build_parser():
     s.add_argument("run"); s.add_argument("--status", default="done", choices=RUN_STATES)
     s.add_argument("-m", "--note")
     s.set_defaults(fn=cmd_finish)
+
+    s = sub.add_parser("eta", help="expected finish: eta RUN 45m | 2h | 90s | <epoch> | clear "
+                                   "(header shows time remaining)")
+    s.add_argument("run"); s.add_argument("when")
+    s.set_defaults(fn=cmd_eta)
 
     s = sub.add_parser("watch", help="poll output files/pids for a run (the server does this too)")
     s.add_argument("run", nargs="?"); s.add_argument("--interval", type=float, default=3.0)

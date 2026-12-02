@@ -78,5 +78,31 @@ class StoreTest(unittest.TestCase):
             self.store.load("../etc")
 
 
+class EtaTest(unittest.TestCase):
+    def test_set_eta_shows_while_running(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(d)
+            run = st.create("eta test", items=[{"id": "a"}], auto_finish=False)
+            self.assertIsNone(summarize(st.load(run["id"]))["eta"])
+            st.set_eta(run["id"], 2_000_000_000)
+            self.assertEqual(summarize(st.load(run["id"]))["eta"], 2_000_000_000)
+            st.set_eta(run["id"], None)
+            self.assertIsNone(summarize(st.load(run["id"]))["eta"])
+            st.set_eta(run["id"], 0)
+            self.assertEqual(summarize(st.load(run["id"]))["eta"], 0)
+            st.set_eta(run["id"], 2_000_000_000)
+            st.finish(run["id"])
+            self.assertIsNone(summarize(st.load(run["id"]))["eta"])
+
+    def test_set_eta_rejects_non_finite_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(d)
+            run = st.create("eta test", auto_finish=False)
+            for eta in ("nan", "inf", "-inf"):
+                with self.assertRaises(StoreError):
+                    st.set_eta(run["id"], eta)
+
+
+
 if __name__ == "__main__":
     unittest.main()

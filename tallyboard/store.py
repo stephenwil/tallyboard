@@ -6,6 +6,7 @@ lock file, so concurrent updates never clobber each other.
 """
 import fcntl
 import json
+import math
 import os
 import re
 import secrets
@@ -268,6 +269,17 @@ class Store:
                                "source": source}]
             return w
 
+    def set_eta(self, run_id, eta=None):
+        """Expected finish time (epoch) for a running run, shown as "remaining" in the header.
+        None clears it. Updated often (e.g. every poll), so it logs no event."""
+        if eta is not None:
+            eta = float(eta)
+            if not math.isfinite(eta):
+                raise StoreError("eta must be a finite epoch or duration")
+        with self.mutate(run_id) as run:
+            run["eta"] = eta
+            return run
+
     def finish(self, run_id, status="done", note=None, source="cli"):
         if status not in RUN_STATES:
             raise StoreError(f"run status must be one of {RUN_STATES}")
@@ -391,4 +403,5 @@ def summarize(run):
         "workers_alive": sum(1 for w in run.get("workers", []) if w.get("status") == "running"),
         "handoffs": len(run.get("handoffs", [])),
         "updated_at": run.get("updated_at"),
+        "eta": run.get("eta") if run.get("status") == "running" else None,
     }

@@ -320,7 +320,8 @@ function renderRun(run, focus, collapseMode = "") {
       ${collapseMode ? `<button class="collapse-toggle" type="button" data-collapse-mode="${collapseMode}" aria-expanded="${!isMinimized}" aria-label="${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"} details for ${esc(run.title)}">${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"}</button>` : ""}</div>
     <div class="sub"><span>repo <b>${esc(short(run.repo))}</b></span>${thread}<span>host ${hostChip(run.host)}</span>${otherHosts.length ? `<span>also ${otherHosts.map(hostChip).join(" ")}</span>` : ""}
       <span>started <b>${esc(when(started))}</b>${backdated ? " (backdated)" : ""}</span>
-      <span>${s.status === "running" ? "elapsed" : "took"} <b>${dur(s.duration)}</b></span></div>
+      <span>${s.status === "running" ? "elapsed" : "took"} <b>${dur(s.duration)}</b></span>${s.status === "running" && run.eta ? `
+      <span>remaining <b>${run.eta > Date.now() / 1000 ? "~" + dur(run.eta - Date.now() / 1000) : "any moment"}</b> (done ~${esc(new Date(run.eta * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}))})</span>` : ""}</div>
     ${run.items.length ? bar(c, s.total) + `<div class="bar-text"><span><b>${c.done}</b> / ${s.total} done${c.running ? ` · ${c.running} running` : ""}${c.failed ? ` · <span style="color:var(--fail)">${c.failed} failed</span>` : ""}${c.queued ? ` · ${c.queued} queued` : ""}</span>
       <span>${s.total ? Math.round(100 * c.done / s.total) : 0}%</span></div>` : ""}
     <div class="card-body" ${isMinimized ? "hidden" : ""}>

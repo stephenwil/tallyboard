@@ -50,7 +50,16 @@ def op_finish(store, run_id, p):
     return {"run": summarize(store.finish(run_id, **_pick(p, "status", "note", "source")))}
 
 
-RUN_OPS = {"item": op_item, "log": op_log, "note": op_log, "handoff": op_handoff,
+def op_eta(store, run_id, p):
+    """eta: epoch seconds, or "in": seconds from now; neither clears it"""
+    import time
+    eta = p.get("eta")
+    if eta is None and p.get("in") is not None:
+        eta = time.time() + float(p["in"])
+    return {"run": summarize(store.set_eta(run_id, eta))}
+
+
+RUN_OPS = {"eta": op_eta, "item": op_item, "log": op_log, "note": op_log, "handoff": op_handoff,
            "worker": op_worker, "finish": op_finish}
 
 
