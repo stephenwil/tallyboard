@@ -20,7 +20,7 @@
   header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px;
            padding: 12px 24px; background: rgba(15,17,21,.92); backdrop-filter: blur(6px);
            border-bottom: 1px solid var(--line); }
-  header img { width: 26px; height: 26px; }
+  header .logo { width: 26px; height: 26px; flex: 0 0 26px; }
   header h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .2px; }
   header .meta { color: var(--muted); font-size: 12.5px; margin-left: auto; text-align: right; }
   .live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--done);
@@ -33,8 +33,11 @@
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
           padding: 16px 18px; margin-bottom: 16px; }
   .card.focus { border-color: var(--accent); }
-  .title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .title-row { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .title-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; flex: 1 1 320px; }
   .title-row h3 { margin: 0; font-size: 17px; font-weight: 650; }
+  .title-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .title-actions a { color: var(--faint); min-width: 0; overflow-wrap: anywhere; }
   .collapse-toggle { flex: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px;
     background: var(--panel2); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
   .collapse-toggle:hover { color: var(--text); border-color: var(--faint); }
@@ -141,7 +144,16 @@
 </head>
 <body>
 <header>
-  <img src="favicon.svg" alt="">
+  <svg class="logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <rect width="64" height="64" rx="14" fill="#141821"/>
+    <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#2c3344" stroke-width="2"/>
+    <rect x="13" y="15" width="6.5" height="34" rx="3.25" fill="#3fb27f"/>
+    <rect x="23.5" y="15" width="6.5" height="34" rx="3.25" fill="#3fb27f"/>
+    <rect x="34" y="15" width="6.5" height="34" rx="3.25" fill="#3fb27f"/>
+    <rect x="44.5" y="15" width="6.5" height="34" rx="3.25" fill="#4c8dff"/>
+    <line x1="10" y1="45" x2="54" y2="19" stroke="#141821" stroke-width="10" stroke-linecap="round"/>
+    <line x1="10" y1="45" x2="54" y2="19" stroke="#f59e0b" stroke-width="6.5" stroke-linecap="round"/>
+  </svg>
   <h1>Tallyboard</h1>
   <div class="meta"><span class="live" id="live"></span><span id="status">connecting…</span></div>
 </header>
@@ -314,10 +326,10 @@ function renderRun(run, focus, collapseMode = "") {
 
   const thread = run.thread ? `<span>thread <b class="mono">${esc(run.thread)}</b></span>` : "";
   return `<div class="card ${focus ? "focus" : ""} ${isMinimized ? "minimized" : ""}" id="run-${esc(run.id)}" data-run-id="${esc(run.id)}">
-    <div class="title-row"><h3>${esc(run.title)}</h3><span class="pill ${esc(s.status)}">${esc(s.status)}</span>
-      ${run.attempt > 1 ? `<span class="pill">run #${esc(run.attempt)}</span>` : ""}
-      <a class="mono" style="margin-left:auto;color:var(--faint)" href="#${esc(run.id)}">${esc(run.id)}</a>
-      ${collapseMode ? `<button class="collapse-toggle" type="button" data-collapse-mode="${collapseMode}" aria-expanded="${!isMinimized}" aria-label="${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"} details for ${esc(run.title)}">${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"}</button>` : ""}</div>
+    <div class="title-row"><div class="title-main"><h3>${esc(run.title)}</h3><span class="pill ${esc(s.status)}">${esc(s.status)}</span>
+      ${run.attempt > 1 ? `<span class="pill">run #${esc(run.attempt)}</span>` : ""}</div>
+      <div class="title-actions"><a class="mono" href="#${esc(run.id)}">${esc(run.id)}</a>
+      ${collapseMode ? `<button class="collapse-toggle" type="button" data-collapse-mode="${collapseMode}" aria-expanded="${!isMinimized}" aria-label="${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"} details for ${esc(run.title)}">${collapseMode === "history" ? "Collapse" : isMinimized ? "Expand" : "Minimize"}</button>` : ""}</div></div>
     <div class="sub"><span>repo <b>${esc(short(run.repo))}</b></span>${thread}<span>host ${hostChip(run.host)}</span>${otherHosts.length ? `<span>also ${otherHosts.map(hostChip).join(" ")}</span>` : ""}
       <span>started <b>${esc(when(started))}</b>${backdated ? " (backdated)" : ""}</span>
       <span>${s.status === "running" ? "elapsed" : "took"} <b>${dur(s.duration)}</b></span>${s.status === "running" && run.eta ? `
@@ -358,14 +370,13 @@ async function tick() {
       }
     }
     previousActive = activeIds;
-    if (active.length <= 1) minimized.clear();
     const want = [...active.map((r) => r.id), ...runs.filter((r) => r.status !== "running" && expanded.has(r.id)).map((r) => r.id)];
     const got = await Promise.all(want.map((id) => getJSON(apiBase + "api/runs/" + encodeURIComponent(id)).catch(() => null)));
     details = {};
     got.forEach((d) => { if (d) details[d.id] = d; });
     const focus = location.hash.slice(1);
 
-    $("#active").innerHTML = active.length ? active.map((r) => details[r.id] ? renderRun(details[r.id], r.id === focus, active.length > 1 ? "active" : "") : "").join("")
+    $("#active").innerHTML = active.length ? active.map((r) => details[r.id] ? renderRun(details[r.id], r.id === focus, "active") : "").join("")
       : `<div class="empty">No active runs. Start one with <span class="mono">tally start --title "…"</span> or <span class="mono">tally start --spec .tallyboard/job.json</span>.</div>`;
 
     const hist = runs.filter((r) => r.status !== "running");
